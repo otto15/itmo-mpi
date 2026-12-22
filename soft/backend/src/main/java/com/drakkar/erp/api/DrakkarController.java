@@ -1,27 +1,29 @@
 package com.drakkar.erp.api;
 
+import com.drakkar.erp.access.AccessApi;
+import com.drakkar.erp.access.AuthenticatedUser;
+import com.drakkar.erp.access.Role;
+import com.drakkar.erp.access.RoleGuard;
+import com.drakkar.erp.demo.DemoResetService;
 import com.drakkar.erp.dto.ApiModels;
-import com.drakkar.erp.service.CrewService;
-import com.drakkar.erp.service.AuthService;
-import com.drakkar.erp.service.DemoQueryService;
-import com.drakkar.erp.service.DemoResetService;
-import com.drakkar.erp.service.ExpeditionService;
-import com.drakkar.erp.service.SettlementService;
-import com.drakkar.erp.service.ShipyardService;
-import com.drakkar.erp.domain.AuthenticatedUser;
-import com.drakkar.erp.domain.Role;
-import com.drakkar.erp.domain.RoleGuard;
+import com.drakkar.erp.expedition.CrewCommands;
+import com.drakkar.erp.expedition.ExpeditionCommands;
+import com.drakkar.erp.expedition.PreparationCommands;
 import com.drakkar.erp.infrastructure.AuthenticationFilter;
+import com.drakkar.erp.resources.FleetStockApi;
+import com.drakkar.erp.resources.ShipyardCommands;
+import com.drakkar.erp.screen.DemoQueryService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,40 +33,43 @@ import java.util.List;
 @RequestMapping("/api")
 public class DrakkarController {
     private final DemoQueryService queries;
-    private final AuthService auth;
+    private final AccessApi access;
     private final DemoResetService resetService;
-    private final CrewService crew;
-    private final ShipyardService shipyard;
-    private final ExpeditionService expeditions;
-    private final SettlementService settlements;
+    private final CrewCommands crew;
+    private final ShipyardCommands shipyard;
+    private final ExpeditionCommands expeditions;
+    private final PreparationCommands preparation;
+    private final FleetStockApi stock;
 
     public DrakkarController(
             DemoQueryService queries,
-            AuthService auth,
+            AccessApi access,
             DemoResetService resetService,
-            CrewService crew,
-            ShipyardService shipyard,
-            ExpeditionService expeditions,
-            SettlementService settlements
+            CrewCommands crew,
+            ShipyardCommands shipyard,
+            ExpeditionCommands expeditions,
+            PreparationCommands preparation,
+            FleetStockApi stock
     ) {
         this.queries = queries;
-        this.auth = auth;
+        this.access = access;
         this.resetService = resetService;
         this.crew = crew;
         this.shipyard = shipyard;
         this.expeditions = expeditions;
-        this.settlements = settlements;
+        this.preparation = preparation;
+        this.stock = stock;
     }
 
     @PostMapping("/auth/login")
     public ApiModels.LoginResponse login(@Valid @RequestBody ApiModels.LoginRequest request) {
-        return auth.login(request);
+        return access.login(request);
     }
 
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(HttpServletRequest servletRequest) {
-        auth.logout(bearer(servletRequest));
+        access.logout(bearer(servletRequest));
     }
 
     @GetMapping("/demo/state")
@@ -86,7 +91,30 @@ public class DrakkarController {
             @RequestHeader(value = "X-Provisioning-Key", required = false) String provisioningKey,
             @Valid @RequestBody ApiModels.ProvisionSettlementRequest request
     ) {
-        return settlements.provision(provisioningKey, request);
+        return access.provision(provisioningKey, request);
+    }
+
+    @GetMapping("/expeditions")
+    public List<ApiModels.ExpeditionSummaryView> searchExpeditions(
+            @RequestParam(value = "query", required = false) String query,
+            @RequestParam(value = "status", required = false) String status,
+            HttpServletRequest servletRequest
+    ) {
+        AuthenticatedUser actor = current(servletRequest);
+        RoleGuard.require(actor.role(), Role.JARL);
+        return queries.search(actor, query, status);
+    }
+
+    @PostMapping("/expeditions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiModels.MessageResponse createExpedition(
+            @Valid @RequestBody ApiModels.CreateExpeditionRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        AuthenticatedUser actor = current(servletRequest);
+        RoleGuard.require(actor.role(), Role.JARL);
+        Long id = expeditions.create(actor, request);
+        return new ApiModels.MessageResponse("EXPEDITION_PLANNED", id.toString());
     }
 
     @PostMapping("/expeditions/{expeditionId}/crew")
@@ -100,6 +128,30 @@ public class DrakkarController {
         RoleGuard.require(actor.role(), Role.JARL);
         Long assignmentId = crew.add(actor, expeditionId, request);
         return new ApiModels.MessageResponse("CREW_MEMBER_ASSIGNED", assignmentId.toString());
+    }
+
+    @PostMapping("/crew/{assignmentId}/role")
+    public ApiModels.MessageResponse changeCrewRole(
+            @PathVariable Long assignmentId,
+            @Valid @RequestBody ApiModels.ChangeCrewRoleRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        AuthenticatedUser actor = current(servletRequest);
+        RoleGuard.require(actor.role(), Role.JARL);
+        crew.changeRole(actor, assignmentId, request);
+        return new ApiModels.MessageResponse("CREW_ROLE_CHANGED", "Роль участника изменена");
+    }
+
+    @PostMapping("/crew/{assignmentId}/remove")
+    public ApiModels.MessageResponse removeCrewMember(
+            @PathVariable Long assignmentId,
+            @Valid @RequestBody ApiModels.RemoveCrewRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        AuthenticatedUser actor = current(servletRequest);
+        RoleGuard.require(actor.role(), Role.JARL);
+        crew.remove(actor, assignmentId, request);
+        return new ApiModels.MessageResponse("CREW_MEMBER_REMOVED", "Участник исключён из команды");
     }
 
     @PostMapping("/crew/{assignmentId}/decision")
@@ -134,7 +186,7 @@ public class DrakkarController {
     ) {
         AuthenticatedUser actor = current(servletRequest);
         RoleGuard.require(actor.role(), Role.JARL);
-        shipyard.assignReadyShip(actor, expeditionId, request.shipId());
+        preparation.assignShip(actor, expeditionId, request.shipId());
         return new ApiModels.MessageResponse("SHIP_ASSIGNED", "Корабль добавлен во флот похода");
     }
 
@@ -147,7 +199,7 @@ public class DrakkarController {
     ) {
         AuthenticatedUser actor = current(servletRequest);
         RoleGuard.require(actor.role(), Role.JARL);
-        shipyard.removeShip(actor, expeditionId, shipId);
+        preparation.removeShip(actor, expeditionId, shipId);
     }
 
     @PostMapping("/expeditions/{expeditionId}/start")
@@ -171,19 +223,28 @@ public class DrakkarController {
     ) {
         AuthenticatedUser actor = current(servletRequest);
         RoleGuard.require(actor.role(), Role.JARL);
-        Long requestId = shipyard.requestShip(actor, expeditionId, request);
+        Long requestId = preparation.requestShip(actor, expeditionId, request);
         return new ApiModels.MessageResponse("SHIP_BUILD_REQUESTED", requestId.toString());
     }
 
     @PostMapping("/ships/{shipId}/bless")
-    public ApiModels.MessageResponse bless(
-            @PathVariable Long shipId,
-            HttpServletRequest servletRequest
-    ) {
+    public ApiModels.MessageResponse bless(@PathVariable Long shipId, HttpServletRequest servletRequest) {
         AuthenticatedUser actor = current(servletRequest);
         RoleGuard.require(actor.role(), Role.PRIEST);
         shipyard.bless(actor, shipId);
         return new ApiModels.MessageResponse("SHIP_BLESSED", "Блот подтверждён жрецом");
+    }
+
+    @PostMapping("/stock/{resource}")
+    public ApiModels.MessageResponse updateStock(
+            @PathVariable String resource,
+            @Valid @RequestBody ApiModels.StockUpdateRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        AuthenticatedUser actor = current(servletRequest);
+        RoleGuard.require(actor.role(), Role.VILLAGER, Role.JARL);
+        stock.updateStock(actor, resource, request);
+        return new ApiModels.MessageResponse("STOCK_UPDATED", "Остаток склада сохранён");
     }
 
     @PostMapping("/expeditions/{expeditionId}/finalization-preview")

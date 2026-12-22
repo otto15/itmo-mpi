@@ -1,7 +1,7 @@
 package com.drakkar.erp.api;
 
-import com.drakkar.erp.service.AuthService;
-import com.drakkar.erp.service.StateEventService;
+import com.drakkar.erp.access.AccessApi;
+import com.drakkar.erp.audit.StateEventService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,10 +11,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 public class StateEventsController {
-    private final AuthService auth;
+    private final AccessApi auth;
     private final StateEventService events;
 
-    public StateEventsController(AuthService auth, StateEventService events) {
+    public StateEventsController(AccessApi auth, StateEventService events) {
         this.auth = auth;
         this.events = events;
     }

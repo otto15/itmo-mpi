@@ -1,8 +1,8 @@
 package com.drakkar.erp.infrastructure;
 
 import com.drakkar.erp.dto.ApiModels;
-import com.drakkar.erp.service.AuthService;
-import com.drakkar.erp.domain.DomainException;
+import com.drakkar.erp.access.AccessApi;
+import com.drakkar.erp.shared.DomainException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -22,10 +22,10 @@ import java.time.Instant;
 public class AuthenticationFilter extends OncePerRequestFilter {
     public static final String USER_ATTRIBUTE = AuthenticationFilter.class.getName() + ".USER";
 
-    private final AuthService auth;
+    private final AccessApi auth;
     private final ObjectMapper json;
 
-    public AuthenticationFilter(AuthService auth, ObjectMapper json) {
+    public AuthenticationFilter(AccessApi auth, ObjectMapper json) {
         this.auth = auth;
         this.json = json;
     }

@@ -43,7 +43,21 @@ public final class ApiModels {
             int version,
             boolean immutable,
             LootRequest loot,
-            PreparationView preparation
+            PreparationView preparation,
+            Instant startedAt,
+            Instant finalizedAt
+    ) {
+    }
+
+    public record ExpeditionSummaryView(
+            Long id,
+            String name,
+            String target,
+            String status,
+            LocalDate plannedDeparture,
+            Instant startedAt,
+            Instant finalizedAt,
+            LootRequest loot
     ) {
     }
 
@@ -109,7 +123,8 @@ public final class ApiModels {
     public record StockView(String resource, int quantity, int version, int reserved, int available) {
     }
 
-    public record RoutePoint(@NotBlank @Size(max = 160) String name, @Min(0) int distanceKm) {}
+    public record RoutePoint(@NotBlank(message = "укажите название точки") @Size(max = 160) String name,
+                             @Min(value = 0, message = "расстояние не может быть отрицательным") int distanceKm) {}
     public record Blocker(String code, String message) {}
     public record ReadinessView(boolean ready, List<Blocker> blockers) {}
     public record ReservationView(Long id, String status, Instant expiresAt, List<RecipeResourceView> resources) {}
@@ -118,8 +133,10 @@ public final class ApiModels {
                                   Instant startedAt, JsonNode snapshot) {}
     public record ReserveRequest(@Min(0) int expectedVersion) {}
     public record PreparationRequest(@NotNull @Size(min = 2, max = 30) List<@NotNull @Valid RoutePoint> route,
-                                     @NotNull @Size(min = 1, max = 6) List<@NotNull @Valid SupplyRequest> resources,
+                                     @Size(min = 1, max = 32) List<@NotNull @Valid SupplyRequest> resources,
                                      @Min(0) int expectedVersion) {}
+    public record StockUpdateRequest(@Min(value = 0, message = "количество не может быть отрицательным") int quantity,
+                                     @Min(0) Integer expectedVersion) {}
     public record SupplyRequest(@NotBlank String resource, @Min(1) int quantity) {}
 
     public record AllocationView(Long expeditionId, String recipient, String category, LootRequest loot) {
@@ -152,7 +169,24 @@ public final class ApiModels {
 
     public record AddCrewRequest(
             @NotNull Long userId,
-            @NotBlank String expeditionRole
+            @NotBlank @Size(max = 80) String expeditionRole,
+            @NotNull @Min(0) Integer expectedVersion
+    ) {
+    }
+
+    public record ChangeCrewRoleRequest(
+            @NotBlank @Size(max = 80) String expeditionRole,
+            @Min(0) int expectedVersion
+    ) {
+    }
+
+    public record RemoveCrewRequest(@Min(0) int expectedVersion) {
+    }
+
+    public record CreateExpeditionRequest(
+            @NotBlank(message = "укажите название похода") @Size(max = 160) String name,
+            @NotBlank(message = "укажите цель похода") @Size(max = 240) String target,
+            @NotNull(message = "укажите планируемую дату выхода") LocalDate plannedDeparture
     ) {
     }
 

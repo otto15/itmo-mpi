@@ -28,6 +28,7 @@ services:
       SSE_DISPATCH_MS: ${SSE_DISPATCH_MS:-500}
       SSE_HEARTBEAT: ${SSE_HEARTBEAT:-PT15S}
       SSE_CONNECTION_TIMEOUT_MS: ${SSE_CONNECTION_TIMEOUT_MS:-1800000}
+      DB_CONNECTION_TIMEOUT_MS: ${DB_CONNECTION_TIMEOUT_MS:-10000}
     depends_on:
       postgres:
         condition: service_healthy

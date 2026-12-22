@@ -1,25 +1,15 @@
 package com.drakkar.erp.integration;
 
 import com.drakkar.erp.dto.ApiModels;
-import com.drakkar.erp.service.CrewService;
-import com.drakkar.erp.service.AuthService;
-import com.drakkar.erp.service.DemoResetService;
-import com.drakkar.erp.service.ExpeditionService;
-import com.drakkar.erp.service.ShipyardService;
-import com.drakkar.erp.domain.DomainException;
-import com.drakkar.erp.domain.AuthenticatedUser;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.AfterAll;
+import com.drakkar.erp.expedition.CrewService;
+import com.drakkar.erp.demo.DemoResetService;
+import com.drakkar.erp.expedition.ExpeditionService;
+import com.drakkar.erp.resources.ShipyardService;
+import com.drakkar.erp.shared.DomainException;
+import com.drakkar.erp.access.AuthenticatedUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.util.List;
 import java.util.Map;
@@ -32,9 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-class ArchitectureSliceIntegrationTest {
+class ArchitectureSliceIntegrationTest extends PostgresIntegrationTest {
     private static final Long PREPARATION_ASSIGNMENT = 301L;
     private static final Long HALVDAN = 104L;
     private static final Long BJORN = 101L;
@@ -44,56 +32,14 @@ class ArchitectureSliceIntegrationTest {
     private static final Long FALLEN_ASSIGNMENT = 312L;
     private static final Long SHIP = 401L;
 
-    private static final String EXTERNAL_DATABASE_URL = System.getenv("TEST_DATABASE_URL");
-    static PostgreSQLContainer<?> postgres;
-
-    static {
-        if (EXTERNAL_DATABASE_URL == null || EXTERNAL_DATABASE_URL.isBlank()) {
-            postgres = new PostgreSQLContainer<>("postgres:16-alpine");
-            postgres.start();
-        }
-    }
-
-    @DynamicPropertySource
-    static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> postgres == null
-                ? EXTERNAL_DATABASE_URL : postgres.getJdbcUrl());
-        registry.add("spring.datasource.username", () -> postgres == null
-                ? System.getenv().getOrDefault("TEST_DATABASE_USER", "drakkar") : postgres.getUsername());
-        registry.add("spring.datasource.password", () -> postgres == null
-                ? System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", "drakkar") : postgres.getPassword());
-        registry.add("spring.datasource.hikari.initialization-fail-timeout", () -> "30000");
-        registry.add("spring.datasource.hikari.connection-timeout", () -> "30000");
-        registry.add("drakkar.provisioning-key", () -> "test-provisioning-key");
-        registry.add("drakkar.reservations.ttl", () -> "PT1M");
-        registry.add("drakkar.reservations.sweep-ms", () -> "3600000");
-        registry.add("drakkar.events.dispatch-ms", () -> "3600000");
-    }
-
-    @AfterAll
-    static void stopPostgres() {
-        if (postgres != null) {
-            postgres.stop();
-        }
-    }
-
     @Autowired CrewService crew;
-    @Autowired AuthService auth;
     @Autowired ShipyardService shipyard;
     @Autowired ExpeditionService expeditions;
-    @Autowired DemoResetService reset;
-    @Autowired JdbcTemplate jdbc;
-    @Autowired MockMvc mockMvc;
-    @Autowired com.drakkar.erp.service.ReservationService reservations;
-    @Autowired com.drakkar.erp.service.ReservationScheduler scheduler;
-    @Autowired com.drakkar.erp.service.DemoQueryService queries;
-    @Autowired com.drakkar.erp.service.StateEventService events;
+    @Autowired com.drakkar.erp.expedition.PreparationService reservations;
+    @Autowired com.drakkar.erp.expedition.ReservationScheduler scheduler;
+    @Autowired com.drakkar.erp.screen.DemoQueryService queries;
+    @Autowired com.drakkar.erp.audit.StateEventService events;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
-
-    @BeforeEach
-    void restoreFixture() {
-        reset.reset();
-    }
 
     @Test
     void authenticatesLocallyAndNeverStoresRawSessionToken() {
@@ -237,7 +183,7 @@ class ArchitectureSliceIntegrationTest {
 
         assertThatThrownBy(() -> crew.decide(warrior, PREPARATION_ASSIGNMENT, decision))
                 .isInstanceOf(DomainException.class)
-                .hasMessageContaining("состав экспедиции уже был изменён");
+                .hasMessageContaining("состав экспедиции был изменен Ярлом");
         assertThat(jdbc.queryForObject(
                 "select participation_status from crew_assignment where id = ?", String.class, PREPARATION_ASSIGNMENT))
                 .isEqualTo("CONFIRMED");
@@ -247,7 +193,7 @@ class ArchitectureSliceIntegrationTest {
     void jarlAssignsAvailableWarriorOnlyOnceAndWritesAudit() {
         AuthenticatedUser jarl = login("ragnar", "raven-2026");
         Long einar = 112L;
-        var request = new ApiModels.AddCrewRequest(einar, "разведчик");
+        var request = new ApiModels.AddCrewRequest(einar, "разведчик", 0);
         int auditBefore = jdbc.queryForObject("""
                 select count(*) from audit_event
                  where settlement_id = ? and event_type = 'CREW_MEMBER_ASSIGNED'
@@ -265,7 +211,11 @@ class ArchitectureSliceIntegrationTest {
 
         assertThatThrownBy(() -> crew.add(jarl, PREPARATION_EXPEDITION, request))
                 .isInstanceOf(DomainException.class)
-                .hasMessageContaining("уже задействован в другом походе");
+                .extracting("code").isEqualTo("STALE_EXPEDITION");
+        assertThatThrownBy(() -> crew.add(jarl, PREPARATION_EXPEDITION,
+                new ApiModels.AddCrewRequest(einar, "разведчик", 1)))
+                .isInstanceOf(DomainException.class)
+                .hasMessageContaining("уже включён в команду похода");
         assertThat(jdbc.queryForObject("""
                 select count(*) from crew_assignment
                  where user_id = ? and participation_status <> 'REMOVED'
@@ -287,7 +237,7 @@ class ArchitectureSliceIntegrationTest {
         assertThatThrownBy(() -> crew.add(
                 login("ragnar", "raven-2026"),
                 PREPARATION_EXPEDITION,
-                new ApiModels.AddCrewRequest(BJORN, "разведчик")))
+                new ApiModels.AddCrewRequest(BJORN, "разведчик", 0)))
                 .isInstanceOf(DomainException.class)
                 .hasMessageContaining("уже задействован в другом походе");
     }
@@ -299,7 +249,7 @@ class ArchitectureSliceIntegrationTest {
 
         crew.decide(warrior, PREPARATION_ASSIGNMENT, new ApiModels.CrewDecisionRequest("DECLINED", 0));
         Long assignmentId = crew.add(jarl, READY_PREPARATION_EXPEDITION,
-                new ApiModels.AddCrewRequest(HALVDAN, "разведчик"));
+                new ApiModels.AddCrewRequest(HALVDAN, "разведчик", 0));
 
         assertThat(jdbc.queryForObject(
                 "select expedition_id from crew_assignment where id = ?",
@@ -317,7 +267,7 @@ class ArchitectureSliceIntegrationTest {
         assertThatThrownBy(() -> shipyard.completeStage(
                 shipbuilder, SHIP, new ApiModels.CompleteStageRequest(0)))
                 .isInstanceOf(DomainException.class)
-                .hasMessageContaining("Недостаточно ресурса RESIN");
+                .hasMessageContaining("Недостаточно ресурсов на складе для закрытия этапа: RESIN");
 
         assertThat(jdbc.queryForObject("select stage from ship where id = ?", Integer.class, SHIP)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
@@ -449,7 +399,7 @@ class ArchitectureSliceIntegrationTest {
                 "select count(*) from expedition_ship where expedition_id = ?",
                 Integer.class, preparation)).isZero();
 
-        Long requestId = shipyard.requestShip(
+        Long requestId = reservations.requestShip(
                 jarl,
                 preparation,
                 new ApiModels.RequestShipRequest("Скат", "KNOERR"));
@@ -466,7 +416,7 @@ class ArchitectureSliceIntegrationTest {
                 "select count(*) from audit_event where aggregate_id = ? and event_type = 'SHIP_BUILD_REQUESTED'",
                 Integer.class, preparation)).isEqualTo(1);
 
-        assertThatThrownBy(() -> shipyard.requestShip(
+        assertThatThrownBy(() -> reservations.requestShip(
                 jarl,
                 preparation,
                 new ApiModels.RequestShipRequest("Скат II", "KNOERR")))
@@ -480,7 +430,7 @@ class ArchitectureSliceIntegrationTest {
         Long preparation = 202L;
         Long freeShip = 402L;
 
-        shipyard.assignReadyShip(jarl, preparation, freeShip);
+        reservations.assignShip(jarl, preparation, freeShip);
 
         assertThat(jdbc.queryForObject(
                 "select count(*) from expedition_ship where expedition_id = ? and ship_id = ?",
@@ -488,7 +438,7 @@ class ArchitectureSliceIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "select count(*) from audit_event where aggregate_id = ? and event_type = 'SHIP_ASSIGNED'",
                 Integer.class, preparation)).isEqualTo(1);
-        assertThatThrownBy(() -> shipyard.assignReadyShip(jarl, preparation, freeShip))
+        assertThatThrownBy(() -> reservations.assignShip(jarl, preparation, freeShip))
                 .isInstanceOf(DomainException.class)
                 .hasMessageContaining("уже назначен в активный поход");
     }
@@ -532,11 +482,6 @@ class ArchitectureSliceIntegrationTest {
                 .hasMessageContaining("недостроенные корабли");
     }
 
-    private AuthenticatedUser login(String username, String password) {
-        ApiModels.LoginResponse login = auth.login(new ApiModels.LoginRequest(username, password));
-        return auth.authenticate(login.token());
-    }
-
     @Test
     void reservationDoesNotDeductStockAndExpiredReservationIsImmediatelyAvailable() {
         var jarl = login("ragnar", "raven-2026");
@@ -560,7 +505,7 @@ class ArchitectureSliceIntegrationTest {
     @Test
     void launchConsumesOnceAndKeepsEntireFleetAndCrewSnapshot() {
         var jarl = login("ragnar", "raven-2026");
-        shipyard.assignReadyShip(jarl, 207L, 402L);
+        reservations.assignShip(jarl, 207L, 402L);
         Long reservation = reservations.reserve(jarl, 207L, new ApiModels.ReserveRequest(1));
         expeditions.start(jarl, 207L, new ApiModels.StartExpeditionRequest(2));
         assertThat(jdbc.queryForObject("select quantity from warehouse_stock where settlement_id = 1 and resource = 'PROVISIONS'", Integer.class)).isEqualTo(70);
@@ -712,7 +657,7 @@ class ArchitectureSliceIntegrationTest {
                 }));
                 // Wait until the competing transaction has reached the lock, then expire its reservation.
                 long deadline = System.nanoTime() + java.time.Duration.ofSeconds(3).toNanos();
-                while (!jdbc.queryForObject("select exists(select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like 'select id from settlement%')", Boolean.class)) {
+                while (!jdbc.queryForObject("select exists(select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and pid <> pg_backend_pid())", Boolean.class)) {
                     if (System.nanoTime() > deadline) throw new AssertionError("Start did not reach settlement lock");
                     jdbc.execute("select pg_sleep(0.02)");
                 }

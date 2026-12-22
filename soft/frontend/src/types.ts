@@ -1,4 +1,4 @@
-export type Role = 'JARL' | 'WARRIOR' | 'SHIPBUILDER' | 'PRIEST'
+export type Role = 'JARL' | 'NAVIGATOR' | 'SHIPBUILDER' | 'PRIEST' | 'WARRIOR' | 'VILLAGER'
 
 export type Session = {
   token: string
@@ -25,6 +25,19 @@ export type Expedition = {
   immutable: boolean
   loot?: Loot
   preparation?: Preparation
+  startedAt?: string
+  finalizedAt?: string
+}
+
+export type ExpeditionSummary = {
+  id: number
+  name: string
+  target: string
+  status: Expedition['status']
+  plannedDeparture: string
+  startedAt?: string
+  finalizedAt?: string
+  loot?: Loot
 }
 
 export type RoutePoint = { name: string; distanceKm: number }
@@ -39,7 +52,7 @@ export type Preparation = {
   route: RoutePoint[]
   requirements: Supply[]
   reservations: { id: number; status: string; expiresAt: string; resources: Supply[] }[]
-  readiness: { ready: boolean; blockers: { code: string; message: string }[] }
+  readiness?: { ready: boolean; blockers: { code: string; message: string }[] }
   startedAt?: string
   snapshot?: Departure
 }
@@ -50,7 +63,7 @@ export type Crew = {
   userId: number
   userName: string
   expeditionRole: string
-  participationStatus: 'PENDING' | 'CONFIRMED' | 'DECLINED'
+  participationStatus: 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'REMOVED'
   alive: boolean
   version: number
 }

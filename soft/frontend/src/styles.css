@@ -345,6 +345,20 @@ button:disabled { opacity: .48; cursor: not-allowed; }
 .fleet-chips > span { padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; font-size: 11px; }
 .fleet-chips small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; }
 
+.readiness-table .tr { grid-template-columns: 1.5fr repeat(4, 1fr) .8fr; gap: 10px; padding: 8px 0; }
+.readiness-table .tr span small { display: block; color: var(--muted); font-size: 11px; }
+.readiness-cell { font-size: 12px; }
+.readiness-cell.ok { color: var(--green, #2f7d55); }
+.readiness-cell.problem { color: var(--red); }
+.create-expedition fieldset { display: grid; gap: 10px; margin: 0 0 16px; padding: 0; border: 0; }
+.create-expedition label span { display: block; margin-bottom: 5px; color: var(--muted); font-size: 12px; }
+.compact-list-panel > .primary { width: 100%; margin-bottom: 14px; }
+.stock-table .tr { grid-template-columns: 1.1fr 1.4fr .7fr .7fr; gap: 10px; }
+.stock-table input, .table .inline-action input { height: 36px; }
+.table .tr > span:last-child:has(.remove-ship) { display: flex; align-items: center; gap: 8px; }
+.history-filters { display: grid; gap: 8px; margin-bottom: 14px; }
+.field-error { display: block; margin-bottom: 10px; color: var(--red); }
+
 @media (max-width: 1120px) {
   .topbar { align-items: flex-start; }
   .user-context { align-items: flex-end; }
@@ -356,6 +370,7 @@ button:disabled { opacity: .48; cursor: not-allowed; }
 }
 
 @media (max-width: 760px) {
+  .readiness-table .tr, .stock-table .tr { grid-template-columns: 1fr 1fr; }
   .app-shell { display: block; }
   .sidebar { position: static; width: 100%; padding: 16px; }
   .brand { padding: 0 4px 14px; }
@@ -401,7 +416,8 @@ button:disabled { opacity: .48; cursor: not-allowed; }
 .reservation-summary { display: flex; flex-direction: column; gap: 6px; margin: 16px 0; }
 .preparation-editor { margin-top: 20px; }
 .preparation-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.route-editor-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 32px; gap: 8px; margin-top: 10px; }
+.route-editor-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 96px; gap: 8px; margin-top: 10px; }
+.route-order { display: flex; align-items: center; gap: 2px; }
 .route-editor-row input { min-width: 0; width: 100%; }
 .departure-panel summary { cursor: pointer; font-weight: 600; }
 .connection-status { color: #986224; font-size: 12px; }
